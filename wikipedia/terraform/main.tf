@@ -159,7 +159,14 @@ resource "aws_instance" "uploader" {
     set -e
     dnf update -y
     dnf install -y python3 python3-pip git
-    pip3 install boto3 huggingface_hub
+    install -d -m 0755 /opt/wikipedia-uploader
+    python3 -m venv /opt/wikipedia-uploader/venv
+    /opt/wikipedia-uploader/venv/bin/python -m pip install --upgrade pip
+    /opt/wikipedia-uploader/venv/bin/python -m pip install boto3 huggingface_hub
+    cat > /opt/wikipedia-uploader/upload_to_s3.py <<'PY'
+    ${file("${path.module}/../upload_to_s3.py")}
+    PY
+    chmod 0644 /opt/wikipedia-uploader/upload_to_s3.py
   EOF
 
   tags = {
