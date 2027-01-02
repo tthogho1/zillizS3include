@@ -18,34 +18,50 @@ from zilliz_config import connect, need  # noqa: E402
 
 MODEL_ID = "BAAI/bge-m3"  # 1024 dims; unlike Qwen, questions need no instruction prefix
 LIMIT = 5
-OUTPUT_FIELDS = ["title", "url", "text"]
+OUTPUT_FIELDS = ["id", "title", "url", "text"]
+TIMEOUT = 60  # seconds; a suspended cluster needs several seconds to resume
 QUIT_WORDS = {"q", "quit", "exit"}
+
+
+def open_session():
+    """Connect to the on-demand cluster that serves queries."""
+    client = connect()
+    # Session calls take the database from the client.
+    client.use_database(db_name=DB)
+    return client.session(cluster_id=need("ZILLIZ_CLUSTER_ID"))
+
+
+def embed(model, question):
+    return model.encode(question, normalize_embeddings=True).tolist()
+
+
+def find_passages(session, vector, limit=LIMIT):
+    """Return the passages closest to the vector, best first."""
+    hits = session.search(collection_name=COLLECTION, anns_field="embedding", data=[vector],
+                          limit=limit, output_fields=OUTPUT_FIELDS, timeout=TIMEOUT)[0]
+    return [{**{name: hit["entity"][name] for name in OUTPUT_FIELDS},
+             "score": round(hit["distance"], 4)} for hit in hits]
 
 
 def search(session, model, question):
     """Embed the question, search Zilliz, and print the top hits with timings."""
     t0 = time.perf_counter()
-    vector = model.encode(question, normalize_embeddings=True).tolist()
+    vector = embed(model, question)
     t1 = time.perf_counter()
-    hits = session.search(collection_name=COLLECTION, anns_field="embedding", data=[vector],
-                          limit=LIMIT, output_fields=OUTPUT_FIELDS)[0]
+    passages = find_passages(session, vector)
     t2 = time.perf_counter()
 
     print(f"\nQuestion: {question}")
     print(f"Embedding: {t1 - t0:.3f}s  Search: {t2 - t1:.3f}s\n")
-    for hit in hits:
-        e = hit["entity"]
-        print(f"{hit['distance']:.3f}  {e['title']}\n       {e['url']}\n"
-              f"       {e['text'][:200]!r}\n")
+    for p in passages:
+        print(f"{p['score']:.3f}  {p['title']}\n       {p['url']}\n"
+              f"       {p['text'][:200]!r}\n")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     model = SentenceTransformer(MODEL_ID)
-    client = connect()
-    # Session calls take the database from the client.
-    client.use_database(db_name=DB)
-    session = client.session(cluster_id=need("ZILLIZ_CLUSTER_ID"))
+    session = open_session()
     try:
         question = " ".join(sys.argv[1:]).strip()
         if question:

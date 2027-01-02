@@ -76,6 +76,42 @@ python search_zilliz.py
 
 Type `q`, `quit`, or `exit` to leave the interactive loop.
 
+## Wikipedia MCP server
+
+[wikipedia/mcp_server.py](wikipedia/mcp_server.py) lets MCP clients such as Claude Code search the `wikipedia_en` collection over HTTP. It embeds questions with BGE-M3 on this machine and has two read-only tools: `search_wikipedia` and `get_article`.
+
+1. Install the packages (Python 3.11+) and the tunnel tool:
+
+   ```bash
+   pip install pymilvus python-dotenv sentence-transformers mcp
+   brew install cloudflared
+   ```
+
+2. Generate a token with `python -c "import secrets; print(secrets.token_hex(32))"` and set it as `MCP_AUTH_TOKEN` in `.env`.
+
+3. Start the server. It listens on `http://127.0.0.1:8000/mcp`, on this machine only:
+
+   ```bash
+   python wikipedia/mcp_server.py
+   ```
+
+4. To reach it from outside, open a tunnel in a second terminal. This puts the server on the public internet, protected by the token:
+
+   ```bash
+   cloudflared tunnel --url http://127.0.0.1:8000 --http-host-header localhost:8000
+   ```
+
+5. Connect a client, using the URL that `cloudflared` prints:
+
+   ```bash
+   claude mcp add --transport http wikipedia-search https://<name>.trycloudflare.com/mcp \
+     --header "Authorization: Bearer <token>"
+   ```
+
+Press Ctrl+C in each terminal to stop. The quick tunnel gets a new URL every time it starts and has no uptime guarantee.
+
+Every call uses the paid query cluster, so calls are limited to 10 per minute and 50 per day across all clients. Change this with `MCP_RATE_PER_MINUTE` and `MCP_RATE_PER_DAY`. Restarting the server resets the counts.
+
 ## License
 
 See repository license (if any) for details.
