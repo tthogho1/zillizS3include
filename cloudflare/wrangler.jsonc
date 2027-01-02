@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wikipedia-search",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "durable_objects": {
+    "bindings": [{ "name": "LIMITER", "class_name": "CallLimiter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallLimiter"] }],
+  // Limits across all clients. Every search uses the paid Zilliz cluster.
+  "vars": { "RATE_PER_MINUTE": 10, "RATE_PER_DAY": 50 },
+  // Keep our own log lines, not a record of every request.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

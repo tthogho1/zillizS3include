@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wikipedia search test</title>
+<style nonce="__NONCE__">
+  :root { color-scheme: light dark; --line: light-dark(#d0d4da, #41464e); --muted: light-dark(#59616b, #a3abb5); --accent: light-dark(#1f5fbf, #8ab4f8); --error: light-dark(#b3261e, #f2b8b5); }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 1.25rem; }
+  form { display: grid; gap: 1rem; }
+  label, legend { display: block; font-weight: 600; margin-bottom: .25rem; }
+  input, button { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 6px; }
+  #question { width: 100%; }
+  #usage { margin: 0 0 1.25rem; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  fieldset label { display: inline-block; font-weight: 400; margin: 0 1rem 0 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: end; }
+  button { cursor: pointer; }
+  button[type=submit] { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #10151c); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: default; }
+  #status { min-height: 1.5rem; margin: 1.25rem 0; color: var(--muted); }
+  #status.error { color: var(--error); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { border-top: 1px solid var(--line); padding: 1rem 0; overflow-wrap: anywhere; }
+  li a { color: var(--accent); font-weight: 600; }
+  .score { float: right; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 1rem; }
+  li p { margin: .25rem 0 0; white-space: pre-line; }
+  pre { border: 1px solid var(--line); border-radius: 6px; padding: 1rem; overflow: auto; max-height: 30rem; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>Wikipedia search test</h1>
+<p id="usage"></p>
+<form id="form">
+  <div>
+    <label for="question">Question</label>
+    <input id="question" maxlength="1000" value="what is a black hole" required>
+  </div>
+  <div class="row">
+    <fieldset>
+      <legend>Send to</legend>
+      <label><input type="radio" name="endpoint" value="/mcp" checked> /mcp</label>
+      <label><input type="radio" name="endpoint" value="/search"> /search</label>
+    </fieldset>
+    <div>
+      <label for="limit">Results</label>
+      <input id="limit" type="number" min="1" max="20" value="5" required>
+    </div>
+  </div>
+  <div class="row">
+    <button type="submit">Search</button>
+    <button type="button" id="tools">List MCP tools (free)</button>
+  </div>
+</form>
+<p id="status" role="status"></p>
+<ol id="results"></ol>
+<details id="raw" hidden><summary>Raw JSON</summary><pre></pre></details>
+<script nonce="__NONCE__">
+  const $ = (id) => document.getElementById(id);
+
+  function setStatus(text, isError = false) {
+    $("status").textContent = text;
+    $("status").className = isError ? "error" : "";
+  }
+
+  async function post(path, body) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify(body),
+    });
+    const text = await response.text();
+    let json;
+    try {
+      // MCP replies can be plain JSON or a one-message event stream.
+      json = JSON.parse(text.match(/^data: (.*)$/m)?.[1] ?? text);
+    } catch {
+      throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+    }
+    return { status: response.status, json };
+  }
+
+  const mcp = (method, params) => post("/mcp", { jsonrpc: "2.0", id: 1, method, params });
+
+  // Every kind of failure, from HTTP, MCP or the tool, as one message.
+  function problem({ status, json }) {
+    if (json.error) return `HTTP ${status}: ${json.error.message ?? json.error}`;
+    if (json.result?.isError) return json.result.content.map((c) => c.text).join(" ");
+    return status === 200 ? null : `HTTP ${status}`;
+  }
+
+  function showResults(results) {
+    for (const { title, url, score, text } of results) {
+      const item = document.createElement("li");
+      const number = document.createElement("span");
+      number.className = "score";
+      number.textContent = score.toFixed(4);
+      const link = document.createElement("a");
+      link.textContent = title;
+      if (url.startsWith("https://")) link.href = url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      const passage = document.createElement("p");
+      passage.textContent = text.trim();
+      item.append(number, link, passage);
+      $("results").append(item);
+    }
+  }
+
+  async function showUsage() {
+    try {
+      const response = await fetch("/usage");
+      if (!response.ok) throw new Error();
+      const { limit, remaining, available_at } = await response.json();
+      $("usage").textContent = remaining > 0
+        ? `${remaining} of ${limit} searches left (rolling 24 hours, shared by everyone)`
+        : `No searches left. Available again at ${new Date(available_at).toLocaleString()}`;
+    } catch {
+      $("usage").textContent = "Could not load the number of searches left.";
+    }
+  }
+
+  async function run(send, show) {
+    const buttons = document.querySelectorAll("button");
+    buttons.forEach((b) => (b.disabled = true));
+    $("results").replaceChildren();
+    $("raw").hidden = true;
+    setStatus("Waiting for a reply. The first search after a pause takes several seconds…");
+    const started = performance.now();
+    try {
+      const reply = await send();
+      const seconds = ((performance.now() - started) / 1000).toFixed(1);
+      $("raw").querySelector("pre").textContent = JSON.stringify(reply.json, null, 2);
+      $("raw").hidden = false;
+      const error = problem(reply);
+      if (error) setStatus(error, true);
+      else setStatus(`${show(reply.json)} (${seconds} s in total)`);
+    } catch (error) {
+      setStatus(error.message, true);
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+      showUsage();
+    }
+  }
+
+  $("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = { question: $("question").value, limit: $("limit").valueAsNumber };
+    const useMcp = document.querySelector("[name=endpoint]:checked").value === "/mcp";
+    run(
+      () => useMcp
+        ? mcp("tools/call", { name: "search_wikipedia", arguments: input })
+        : post("/search", input),
+      (json) => {
+        const { results, timing } = useMcp ? json.result.structuredContent : json;
+        showResults(results);
+        return `${results.length} results. Embedding ${timing.embedding_ms} ms, ` +
+          `Zilliz ${timing.zilliz_ms} ms`;
+      },
+    );
+  });
+
+  $("tools").addEventListener("click", () => {
+    run(
+      () => mcp("tools/list", {}),
+      (json) => `MCP works. Tools: ${json.result.tools.map((t) => t.name).join(", ")}`,
+    );
+  });
+
+  showUsage();
+</script>
+</body>
+</html>
