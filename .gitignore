@@ -7,5 +7,6 @@ CLAUDE.md
 *.tfstate.*
 *.tfstate
 cloudflare/node_modules/
-cloudflare/.wrangler/
+.wrangler/
+.terraform/
 cloudflare/.dev.vars

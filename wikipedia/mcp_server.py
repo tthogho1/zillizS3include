@@ -112,7 +112,7 @@ class Backend:
 
 
 class BearerAuth:
-    """ASGI middleware that rejects HTTP requests without the right token."""
+    """ASGI middleware that rejects requests without the right token."""
 
     def __init__(self, app, token):
         self.app = app
@@ -126,6 +126,10 @@ class BearerAuth:
                                         headers={"WWW-Authenticate": "Bearer"})
                 await response(scope, receive, send)
                 return
+        elif scope["type"] == "websocket":
+            # The server offers no WebSocket endpoint, so refuse the handshake.
+            await send({"type": "websocket.close", "code": 1008})
+            return
         await self.app(scope, receive, send)
 
 

@@ -13,7 +13,7 @@ variable "project_name" {
 variable "s3_bucket_name" {
   description = "Name of the S3 bucket that EC2 will upload to"
   type        = string
-  default     = "wikipedia584802445152"
+  default     = "wikipedia584802445152fr"
 }
 
 variable "instance_type" {

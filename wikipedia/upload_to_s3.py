@@ -5,7 +5,7 @@ from boto3.s3.transfer import TransferConfig
 from huggingface_hub import HfApi, HfFileSystem
 
 REPO = "Upstash/wikipedia-2024-06-bge-m3"
-BUCKET = "wikipedia584802445152"
+BUCKET = "wikipedia584802445152fr"
 PREFIX = "wikipedia-2024-06-bge-m3"
 MAX_WORKERS = 2
 
