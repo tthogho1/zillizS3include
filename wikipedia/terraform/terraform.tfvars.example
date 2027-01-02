@@ -1,6 +1,6 @@
 aws_region       = "ap-northeast-1"
 project_name     = "zilliz-s3-upload"
-s3_bucket_name   = "wikipedia584802445152"
+s3_bucket_name   = "wikipedia584802445152fr"
 instance_type    = "t3.micro"
 key_name         = "" # set your EC2 key pair name to enable SSH
 vpc_id           = "" # leave empty to use default VPC
