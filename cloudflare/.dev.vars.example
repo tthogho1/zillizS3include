@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local runs. Never commit .dev.vars.
+# For the deployed Worker, set each one with: npx wrangler secret put <NAME>
+
+# Same values as in the project's .env. Use the full https:// address for the endpoint.
+ZILLIZ_API_KEY=
+ZILLIZ_PROJECT_ENDPOINT=
+ZILLIZ_CLUSTER_ID=

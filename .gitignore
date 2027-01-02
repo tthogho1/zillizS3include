@@ -6,3 +6,6 @@ CLAUDE.md
 *.tfvars
 *.tfstate.*
 *.tfstate
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.dev.vars

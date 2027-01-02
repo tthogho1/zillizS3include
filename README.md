@@ -112,6 +112,10 @@ Press Ctrl+C in each terminal to stop. The quick tunnel gets a new URL every tim
 
 Every call uses the paid query cluster, so calls are limited to 10 per minute and 50 per day across all clients. Change this with `MCP_RATE_PER_MINUTE` and `MCP_RATE_PER_DAY`. Restarting the server resets the counts.
 
+## Wikipedia search on Cloudflare
+
+[cloudflare/](cloudflare/README.md) is a version that runs without this machine. It embeds questions with Workers AI and returns passages as plain JSON or over MCP.
+
 ## License
 
 See repository license (if any) for details.
